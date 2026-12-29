@@ -112,12 +112,14 @@ class ScopedReadWriteFile {
 };
 
 std::string GetFileName() {
-  return FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(),
-                            kPasswordFile);
+  return SystemUtil::GetUserProfilePath(kPasswordFile);
 }
 
 bool SavePassword(const std::string& password) {
   const std::string filename = GetFileName();
+  if (filename.empty()) {
+    return false;
+  }
   ScopedReadWriteFile l(filename);
   if (absl::Status s = FileUtil::SetContents(filename, password); !s.ok()) {
     LOG(ERROR) << "Cannot save password: " << s;
@@ -128,6 +130,9 @@ bool SavePassword(const std::string& password) {
 
 bool LoadPassword(std::string* password) {
   const std::string filename = GetFileName();
+  if (filename.empty()) {
+    return false;
+  }
   const absl::StatusOr<Mmap> mmap = Mmap::Map(filename, Mmap::READ_ONLY);
   if (!mmap.ok()) {
     LOG(ERROR) << "cannot open: " << filename << ": " << mmap.status();
@@ -150,6 +155,9 @@ bool LoadPassword(std::string* password) {
 
 bool RemovePasswordFile() {
   const std::string filename = GetFileName();
+  if (filename.empty()) {
+    return false;
+  }
   ScopedReadWriteFile l(filename);
   if (absl::Status s = FileUtil::Unlink(filename); !s.ok()) {
     LOG(ERROR) << "Cannot unlink " << filename << ": " << s;

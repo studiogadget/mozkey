@@ -46,7 +46,6 @@
 #include "absl/time/time.h"
 #include "base/const.h"
 #include "base/file_stream.h"
-#include "base/file_util.h"
 #include "base/process.h"
 #include "base/system_util.h"
 #include "base/util.h"
@@ -245,8 +244,10 @@ void Client::DumpQueryOfDeath() {
 
 void Client::DumpHistorySnapshot(const absl::string_view filename,
                                  const absl::string_view label) const {
-  const std::string snapshot_file =
-      FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(), filename);
+  const std::string snapshot_file = SystemUtil::GetUserProfilePath(filename);
+  if (snapshot_file.empty()) {
+    return;
+  }
   // open with append mode
   OutputFileStream output(snapshot_file, std::ios::app);
 

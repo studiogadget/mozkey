@@ -66,6 +66,25 @@ class IPCPathManagerTestPeer : public testing::TestPeer<IPCPathManager> {
 
 class IPCPathManagerTest : public testing::TestWithTempUserProfile {};
 
+#ifdef _WIN32
+TEST_F(IPCPathManagerTest, MissingProfileUsesPipeFallbackWithoutFiles) {
+  const std::string original = SystemUtil::GetUserProfileDirectory();
+  SystemUtil::SetUserProfileDirectory("C:relative");
+  ProcessMutex mutex("profile_probe");
+  EXPECT_TRUE(mutex.lock_filename().empty());
+  EXPECT_FALSE(mutex.Lock());
+  auto* manager = IPCPathManager::GetIPCPathManager("profile_probe");
+  EXPECT_FALSE(manager->SavePathName());
+  EXPECT_FALSE(manager->SavePathName());
+  EXPECT_TRUE(manager->LoadPathName());
+  std::string path;
+  EXPECT_TRUE(manager->GetPathName(&path));
+  EXPECT_FALSE(path.empty());
+  EXPECT_FALSE(FileUtil::FileExists("profile_probe.ipc").ok());
+  SystemUtil::SetUserProfileDirectory(original);
+}
+#endif
+
 TEST_F(IPCPathManagerTest, IPCPathManagerTest) {
   std::string path_created;
   Thread([&path_created] {

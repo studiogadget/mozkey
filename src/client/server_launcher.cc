@@ -38,7 +38,6 @@
 #include "absl/time/time.h"
 #include "base/const.h"
 #include "base/file_stream.h"  // IWYU pragma: keep, for debug build
-#include "base/file_util.h"  // IWYU pragma: keep, for debug build
 #include "base/process.h"
 #include "base/system_util.h"
 #include "base/vlog.h"
@@ -80,8 +79,10 @@ constexpr uint32_t kTrial = 20;
 // This should be enabled on debug build
 const std::string LoadServerFlags() {
   constexpr char kServerFlagsFile[] = "mozc_server_flags.txt";
-  const std::string filename = FileUtil::JoinPath(
-      SystemUtil::GetUserProfileDirectory(), kServerFlagsFile);
+  const std::string filename = SystemUtil::GetUserProfilePath(kServerFlagsFile);
+  if (filename.empty()) {
+    return {};
+  }
   std::string flags;
   InputFileStream ifs(filename);
   if (ifs) {

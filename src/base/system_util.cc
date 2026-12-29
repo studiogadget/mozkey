@@ -72,6 +72,7 @@
 
 #include "base/win32/wide_char.h"
 #include "base/win32/win_util.h"
+#include "base/windows_profile_internal.h"
 #else  // _WIN32
 #include <pwd.h>
 #include <sys/mman.h>
@@ -81,6 +82,21 @@
 #endif  // !_WIN32
 
 namespace mozc {
+#ifdef _WIN32
+std::string windows_profile_internal::ProfileDirectory(std::string dir) {
+  if (dir.empty()) {
+    return {};
+  }
+#ifdef GOOGLE_JAPANESE_INPUT_BUILD
+  dir = FileUtil::JoinPath(dir, kCompanyNameInEnglish);
+  if (absl::Status s = FileUtil::CreateDirectory(dir); !s.ok()) {
+    LOG(ERROR) << s;
+  }
+#endif  // GOOGLE_JAPANESE_INPUT_BUILD
+  return FileUtil::JoinPath(dir, kProductNameInEnglish);
+}
+#endif  // _WIN32
+
 namespace {
 
 #if defined(MOZC_SERVER_DIR)
@@ -141,15 +157,28 @@ class UserProfileDirectoryImpl final {
   std::string GetUserProfileDirectory() const;
 
   std::string dir_;
+#ifdef _WIN32
+  bool invalid_override_ = false;
+#endif
   absl::Mutex mutex_;
 };
 
 std::string UserProfileDirectoryImpl::GetDir() {
   absl::MutexLock l(mutex_);
+#ifdef _WIN32
+  if (invalid_override_) {
+    return {};
+  }
+#endif
   if (!dir_.empty()) {
     return dir_;
   }
   const std::string dir = GetUserProfileDirectory();
+#ifdef _WIN32
+  if (dir.empty()) {
+    return {};
+  }
+#endif
   if (absl::Status s = FileUtil::CreateDirectory(dir);
       !s.ok() && !absl::IsAlreadyExists(s)) {
     LOG(ERROR) << "Failed to create directory: " << dir << ": " << s;
@@ -164,6 +193,15 @@ std::string UserProfileDirectoryImpl::GetDir() {
 
 void UserProfileDirectoryImpl::SetDir(const std::string& dir) {
   absl::MutexLock l(mutex_);
+#ifdef _WIN32
+  // An invalid explicit override must not silently select the real profile.
+  invalid_override_ =
+      !dir.empty() && !windows_profile_internal::IsProfilePath(dir);
+  if (invalid_override_) {
+    dir_.clear();
+    return;
+  }
+#endif
   dir_ = dir;
 }
 
@@ -175,16 +213,15 @@ class LocalAppDataDirectoryCache {
     static absl::NoDestructor<LocalAppDataDirectoryCache> impl;
     return impl.get();
   }
-  HRESULT result() const { return result_; }
-  const bool succeeded() const { return SUCCEEDED(result_); }
+  bool succeeded() const { return !path_.empty(); }
   const std::string& path() const { return path_; }
 
  private:
   friend class absl::NoDestructor<LocalAppDataDirectoryCache>;
 
-  LocalAppDataDirectoryCache() : result_(E_FAIL) {
-    result_ = SafeTryGetLocalAppData(&path_);
-  }
+  LocalAppDataDirectoryCache()
+      : path_(windows_profile_internal::LookupLocalAppData(
+            SafeTryGetLocalAppData)) {}
 
   // b/5707813 implies that TryGetLocalAppData causes an exception and makes
   // Singleton<LocalAppDataDirectoryCache> invalid state which results in an
@@ -232,21 +269,12 @@ class LocalAppDataDirectoryCache {
     wchar_t config[MAX_PATH] = {};
     const HRESULT result = ::SHGetFolderPathW(
         nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, &config[0]);
-    if (FAILED(result)) {
+    if (result != S_OK) {
       return result;
     }
-    std::wstring path = config;
-    const std::wstring::size_type local_pos = path.find(L"\\Packages\\");
-    if (local_pos == std::wstring::npos) {
-      return E_FAIL;
-    }
-    path.erase(local_pos);
-    path += L"Low";
-    *dir = win32::WideToUtf8(path);
-    if (dir->empty()) {
-      return E_FAIL;
-    }
-    return S_OK;
+    *dir = win32::WideToUtf8(config);
+    return windows_profile_internal::ConvertAppContainerPath(*dir) ? S_OK
+                                                                   : E_FAIL;
   }
 
   static HRESULT TryGetLocalAppDataLow(std::string* dir) {
@@ -258,7 +286,7 @@ class LocalAppDataDirectoryCache {
     wchar_t* task_mem_buffer = nullptr;
     const HRESULT result = ::SHGetKnownFolderPath(FOLDERID_LocalAppDataLow, 0,
                                                   nullptr, &task_mem_buffer);
-    if (FAILED(result)) {
+    if (result != S_OK) {
       if (task_mem_buffer != nullptr) {
         ::CoTaskMemFree(task_mem_buffer);
       }
@@ -281,8 +309,7 @@ class LocalAppDataDirectoryCache {
     return S_OK;
   }
 
-  HRESULT result_;
-  std::string path_;
+  const std::string path_;
 };
 #endif  // _WIN32
 
@@ -309,16 +336,8 @@ std::string UserProfileDirectoryImpl::GetUserProfileDirectory() const {
     return FileUtil::JoinPath({MacUtil::GetCachesDirectory(), kProductPrefix});
 
 #elif defined(_WIN32)
-    DCHECK(SUCCEEDED(LocalAppDataDirectoryCache::GetInstance()->result()));
-    std::string dir = LocalAppDataDirectoryCache::GetInstance()->path();
-
-#ifdef GOOGLE_JAPANESE_INPUT_BUILD
-    dir = FileUtil::JoinPath(dir, kCompanyNameInEnglish);
-    if (absl::Status s = FileUtil::CreateDirectory(dir); !s.ok()) {
-      LOG(ERROR) << s;
-    }
-#endif  // GOOGLE_JAPANESE_INPUT_BUILD
-    return FileUtil::JoinPath(dir, kProductNameInEnglish);
+    return windows_profile_internal::ProfileDirectory(
+        LocalAppDataDirectoryCache::GetInstance()->path());
 
 #elif defined(TARGET_OS_OSX) && TARGET_OS_OSX
     std::string dir = MacUtil::GetApplicationSupportDirectory();
@@ -367,6 +386,16 @@ std::string UserProfileDirectoryImpl::GetUserProfileDirectory() const {
 
 std::string SystemUtil::GetUserProfileDirectory() {
   return UserProfileDirectoryImpl::GetInstance()->GetDir();
+}
+
+std::string SystemUtil::GetUserProfilePath(absl::string_view filename) {
+  const std::string dir = GetUserProfileDirectory();
+  if constexpr (port::IsWindows()) {
+    if (dir.empty()) {
+      return {};
+    }
+  }
+  return FileUtil::JoinPath(dir, filename);
 }
 
 std::string SystemUtil::GetLoggingDirectory() {

@@ -97,7 +97,7 @@ std::string GetIPCKeyFileName(absl::string_view name) {
   std::string basename =
       absl::StrCat(port::IsWindows() ? "" : ".",  // hidden file on POSIX
                    name, ".ipc");
-  return FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(), basename);
+  return SystemUtil::GetUserProfilePath(basename);
 }
 
 bool IsValidKey(absl::string_view name) {
@@ -196,8 +196,12 @@ bool IPCPathManager::SavePathName() {
     return true;
   }
 
+  const std::string filename = GetIPCKeyFileName(name_);
+  if (filename.empty()) {
+    return false;
+  }
   path_mutex_ = std::make_unique<ProcessMutex>("ipc");
-  path_mutex_->set_lock_filename(GetIPCKeyFileName(name_));
+  path_mutex_->set_lock_filename(filename);
 
   CreateNewPathNameUnlocked();
 
@@ -475,6 +479,9 @@ bool IPCPathManager::LoadPathNameInternal() {
   // Special code for Windows,
   // we want to pass FILE_SHRED_DELETE flag for CreateFile.
 #ifdef _WIN32
+  if (filename.empty()) {
+    return false;  // Let LoadPathName use its existing Windows fallback.
+  }
   std::wstring wfilename = win32::Utf8ToWide(filename);
 
   {

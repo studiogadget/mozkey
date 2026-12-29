@@ -510,7 +510,10 @@ mozc_cc_library(
            ),
     hdrs = ["system_util.h"] +
            mozc_select(
-               windows = ["//base/win32:win_util_h"],
+               windows = [
+                   "windows_profile_internal.h",
+                   "//base/win32:win_util_h",
+               ],
            ),
     local_defines = mozc_select(
         linux = [

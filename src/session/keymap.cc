@@ -215,8 +215,8 @@ bool KeyMapManager::ApplyPrimarySessionKeymap(
     // make a copy of keymap file just for debugging
     const char* keymap_file = GetKeyMapFileName(keymap);
     const std::string filename = ConfigFileStream::GetFileName(keymap_file);
-    OutputFileStream ofs(filename);
-    if (ofs) {
+    if (!filename.empty()) {
+      OutputFileStream ofs(filename);
       ofs << "# This is a copy of keymap table for debugging." << std::endl;
       ofs << "# Nothing happens when you edit this file manually." << std::endl;
       ofs << custom_keymap_table;

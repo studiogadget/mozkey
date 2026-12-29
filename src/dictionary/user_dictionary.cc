@@ -353,7 +353,6 @@ UserDictionary::UserDictionary(std::unique_ptr<const UserPos> user_pos,
       filename_(std::move(filename)) {
   DCHECK(user_pos_);
   DCHECK(!canceled_signal_);
-  DCHECK(!filename_.empty());
   Reload();
 }
 
@@ -655,6 +654,9 @@ bool UserDictionary::AddSuppressionEntry(absl::string_view key,
 }
 
 bool UserDictionary::Reload() {
+  if (filename_.empty()) {
+    return false;
+  }
   if (!reloader_->MaybeStartReload()) {
     LOG(INFO) << "MaybeStartReload() didn't start reloading";
   }

@@ -131,6 +131,9 @@ void UserHistoryStorage::Clear() {
 }
 
 bool UserHistoryStorage::Load() {
+  if (filename().empty()) {
+    return false;
+  }
   storage::EncryptedStringStorage storage(filename());
 
   std::string input;
@@ -197,6 +200,9 @@ bool UserHistoryStorage::Load(user_history_predictor::UserHistory&& proto) {
 }
 
 bool UserHistoryStorage::Save() {
+  if (filename().empty()) {
+    return false;
+  }
   if (!needs_sync_) {
     return true;
   }

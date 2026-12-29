@@ -104,10 +104,16 @@ size_t UserDictionaryStorage::max_entry_size() { return kMaxEntrySize; }
 absl::string_view UserDictionaryStorage::filename() const { return filename_; }
 
 absl::Status UserDictionaryStorage::Exists() const {
+  if (filename_.empty()) {
+    return absl::FailedPreconditionError("Dictionary path unavailable");
+  }
   return FileUtil::FileExists(filename_);
 }
 
 absl::Status UserDictionaryStorage::LoadInternal() {
+  if (filename_.empty()) {
+    return absl::FailedPreconditionError("Dictionary path unavailable");
+  }
   InputFileStream ifs(filename_, std::ios::binary);
 
   if (!ifs) {
@@ -152,6 +158,9 @@ absl::Status UserDictionaryStorage::Load() {
 }
 
 absl::Status UserDictionaryStorage::Save() const {
+  if (filename_.empty()) {
+    return absl::FailedPreconditionError("Dictionary path unavailable");
+  }
   if (!process_mutex_->locked()) {
     return absl::FailedPreconditionError(
         "Must be locked before saving the dictionary (SYNC_FAILURE)");

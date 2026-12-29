@@ -66,7 +66,7 @@ namespace {
 std::string CreateProcessMutexFileName(const absl::string_view name) {
   absl::string_view hidden_prefix = port::IsWindows() ? "" : ".";
   std::string basename = absl::StrCat(hidden_prefix, name, ".lock");
-  return FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(), basename);
+  return SystemUtil::GetUserProfilePath(basename);
 }
 }  // namespace
 
@@ -102,6 +102,9 @@ bool ProcessMutex::UnLock() {
 #ifdef _WIN32
 
 bool ProcessMutex::LockAndWriteInternal(const absl::string_view message) {
+  if (filename_.empty()) {
+    return false;
+  }
   const pfstring pf_filename = to_pfstring(filename_);
   constexpr DWORD kAttribute =
       FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_TEMPORARY |

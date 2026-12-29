@@ -120,9 +120,10 @@ std::unique_ptr<std::istream> ConfigFileStream::Open(
     }
     // user://foo.bar.txt
   } else if (filename.starts_with(kUserPrefix)) {
-    const std::string new_filename =
-        FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(),
-                           absl::StripPrefix(filename, kUserPrefix));
+    const std::string new_filename = GetFileName(filename);
+    if (new_filename.empty()) {
+      return nullptr;
+    }
     auto ifs = std::make_unique<InputFileStream>(new_filename, mode);
     CHECK(ifs);
     if (ifs->good()) {
@@ -212,8 +213,8 @@ std::string ConfigFileStream::GetFileName(absl::string_view filename) {
       filename.starts_with(kMemoryPrefix)) {
     return "";
   } else if (filename.starts_with(kUserPrefix)) {
-    return FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(),
-                              absl::StripPrefix(filename, kUserPrefix));
+    return SystemUtil::GetUserProfilePath(
+        absl::StripPrefix(filename, kUserPrefix));
   } else if (filename.starts_with(kFilePrefix)) {
     return std::string(absl::StripPrefix(filename, kUserPrefix));
   } else {

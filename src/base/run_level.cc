@@ -199,9 +199,12 @@ RunLevel::RunLevelType RunLevel::GetRunLevel(RunLevel::RequestType type) {
     // See http://b/2301066 for details.
     const std::string user_dir = SystemUtil::GetUserProfileDirectory();
 
-    wil::unique_hfile dir_handle(::CreateFile(
-        win32::Utf8ToWide(user_dir).c_str(), READ_CONTROL | WRITE_DAC, 0,
-        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0));
+    wil::unique_hfile dir_handle;
+    if (!user_dir.empty()) {
+      dir_handle.reset(::CreateFile(
+          win32::Utf8ToWide(user_dir).c_str(), READ_CONTROL | WRITE_DAC, 0,
+          nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0));
+    }
     if (dir_handle) {
       BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
       DWORD size = 0;

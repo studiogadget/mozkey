@@ -37,7 +37,62 @@
 #include "testing/gmock.h"
 #include "testing/gunit.h"
 
+#ifdef _WIN32
+#include "base/windows_profile_internal.h"
+#endif
+
 namespace mozc {
+
+#ifdef _WIN32
+TEST(WindowsProfileTest, FailedLookupNeverProducesProductPath) {
+  using windows_profile_internal::LookupLocalAppData;
+  using windows_profile_internal::ProfileDirectory;
+  FileUtilMock files;
+  EXPECT_TRUE(LookupLocalAppData([](std::string*) { return -1L; }).empty());
+  const std::string failed = LookupLocalAppData([](std::string* path) {
+    *path = R"(C:\Synthetic\LocalLow)";
+    return -1L;
+  });
+  EXPECT_TRUE(failed.empty());
+  EXPECT_TRUE(ProfileDirectory(failed).empty());
+  for (const char* invalid : {"", "Mozc", "C:relative", R"(\root)", "/root",
+                              R"(\\server)", R"(\\.\pipe\name)", R"(C:\)",
+                              R"(C:\dir\..\other)", R"(\\?\C:relative)"}) {
+    const std::string root = LookupLocalAppData([invalid](std::string* path) {
+      *path = invalid;
+      return 0L;
+    });
+    EXPECT_TRUE(root.empty());
+    EXPECT_TRUE(ProfileDirectory(root).empty());
+  }
+  EXPECT_FALSE(FileUtil::DirectoryExists("Mozc").ok());
+}
+
+TEST(WindowsProfileTest, AbsolutePathsAndAppContainer) {
+  for (const char* valid : {R"(C:\Synthetic\LocalLow)", "d:/LocalLow",
+                            R"(\\server\share)", R"(\\?\C:\LocalLow)",
+                            R"(\\?\UNC\server\share\LocalLow)"}) {
+    EXPECT_EQ(windows_profile_internal::LookupLocalAppData(
+                  [valid](std::string* path) {
+                    *path = valid;
+                    return 0L;
+                  }),
+              valid);
+  }
+  using windows_profile_internal::ConvertAppContainerPath;
+  std::string path = R"(C:\Synthetic\Local)";
+  EXPECT_FALSE(ConvertAppContainerPath(path));
+  path = R"(relative\Packages\id)";
+  EXPECT_FALSE(ConvertAppContainerPath(path));
+  path = R"(C:\Synthetic\Local\Packages\id)";
+  EXPECT_TRUE(ConvertAppContainerPath(path));
+  EXPECT_EQ(path, R"(C:\Synthetic\LocalLow)");
+#ifndef GOOGLE_JAPANESE_INPUT_BUILD
+  EXPECT_EQ(windows_profile_internal::ProfileDirectory(path),
+            R"(C:\Synthetic\LocalLow\Mozc)");
+#endif
+}
+#endif  // _WIN32
 
 class SystemUtilTest : public testing::Test {};
 
@@ -52,6 +107,16 @@ TEST_F(SystemUtilTest, GetUserProfileDirectory) {
   EXPECT_TRUE(SystemUtil::GetUserProfileDirectory().empty());
 
 #elif defined(_WIN32)
+  FileUtilMock files;
+  SystemUtil::SetUserProfileDirectory("C:relative");
+  EXPECT_TRUE(SystemUtil::GetUserProfileDirectory().empty());
+  EXPECT_TRUE(SystemUtil::GetLoggingDirectory().empty());
+  EXPECT_TRUE(SystemUtil::GetUserProfilePath("test.db").empty());
+  EXPECT_FALSE(FileUtil::DirectoryExists("Mozc").ok());
+  SystemUtil::SetUserProfileDirectory(R"(C:\Synthetic\Profile)");
+  EXPECT_EQ(SystemUtil::GetUserProfileDirectory(), R"(C:\Synthetic\Profile)");
+  EXPECT_EQ(SystemUtil::GetLoggingDirectory(), R"(C:\Synthetic\Profile)");
+  SystemUtil::SetUserProfileDirectory("");
 #elif defined(__APPLE__)
   // TODO(komatsu): write a test.
 

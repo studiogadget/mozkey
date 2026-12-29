@@ -52,7 +52,11 @@ class SystemUtil {
   // return "~/.mozc" for Unix/Mac
   // return "%USERPROFILE%\\AppData\\LocalLow\\"
   //        "Google\\Google Japanese Input" for Windows Vista and later.
+  // On Windows returns empty when unavailable. Never join an empty root.
   static std::string GetUserProfileDirectory();
+
+  // Joins a profile-relative filename, propagating Windows lookup failure.
+  static std::string GetUserProfilePath(absl::string_view filename);
 
   // return ~/Library/Logs/Mozc for Mac
   // Otherwise same as GetUserProfileDirectory().

@@ -252,6 +252,9 @@ bool LruStorage::Merge(const LruStorage& storage) {
 
 bool LruStorage::OpenOrCreate(const char* filename, size_t new_value_size,
                               size_t new_size, uint32_t new_seed) {
+  if (filename == nullptr || *filename == '\0') {
+    return false;
+  }
   if (absl::Status s = FileUtil::FileExists(filename); !s.ok()) {
     // This is also an expected scenario. Let's create a new data file.
     MOZC_VLOG(1) << filename << " does not exist. Creating a new one.";

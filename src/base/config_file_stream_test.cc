@@ -60,6 +60,20 @@ bool IsEof(std::istream* input_stream) {
 
 class ConfigFileStreamTest : public testing::TestWithTempUserProfile {};
 
+#ifdef _WIN32
+TEST_F(ConfigFileStreamTest, UnavailableProfile) {
+  const std::string original = SystemUtil::GetUserProfileDirectory();
+  SystemUtil::SetUserProfileDirectory("C:relative");
+  constexpr char kPath[] = "user://profile_probe.db";
+  EXPECT_TRUE(ConfigFileStream::GetFileName(kPath).empty());
+  EXPECT_EQ(ConfigFileStream::OpenReadBinary(kPath), nullptr);
+  EXPECT_FALSE(ConfigFileStream::AtomicUpdate(kPath, "synthetic"));
+  EXPECT_FALSE(FileUtil::FileExists("profile_probe.db").ok());
+  EXPECT_FALSE(FileUtil::FileExists("profile_probe.db.tmp").ok());
+  SystemUtil::SetUserProfileDirectory(original);
+}
+#endif
+
 TEST_F(ConfigFileStreamTest, OnMemoryFiles) {
   const std::string kData = "data";
   const std::string kPath = "memory://test";

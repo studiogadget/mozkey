@@ -89,6 +89,9 @@ std::string GetLogFilePathFromProgramName(absl::string_view program_name) {
   const std::string& flag_log_dir = absl::GetFlag(FLAGS_log_dir);
   const std::string log_dir =
       flag_log_dir.empty() ? SystemUtil::GetLoggingDirectory() : flag_log_dir;
+  if (log_dir.empty() && port::IsWindows()) {
+    return {};
+  }
   return FileUtil::JoinPath(log_dir, basename);
 }
 
@@ -113,7 +116,10 @@ void InitMozc(const char* arg0, int* argc, char*** argv) {
     SetUnhandledExceptionFilterForWindows();
   }
   ParseCommandLineFlags(*argc, *argv);
-  RegisterLogFileSink(GetLogFilePathFromProgramName(program_name));
+  const std::string path = GetLogFilePathFromProgramName(program_name);
+  if (!path.empty()) {
+    RegisterLogFileSink(path);
+  }
 }
 
 }  // namespace mozc
