@@ -77,3 +77,4 @@ MODULE.bazel.lock
 /src/android/tests/libs/
 
 dist/
+.history/
